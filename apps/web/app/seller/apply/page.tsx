@@ -31,6 +31,7 @@ export default function Apply() {
       if (small.size > 6 * 1024 * 1024) throw new Error('That file is too large (maximum 6 MB)');
       const fd = new FormData(); fd.append('kind', kind); fd.append('file', small);
       const r = await fetch(`${API}/sellers/documents`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
+      if (r.status === 401) { window.dispatchEvent(new Event('omora:session-expired')); throw new Error('Your session expired. Please sign in again.'); }
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error([].concat(d.message || 'Upload failed').join(', '));
       await loadDocs();

@@ -6,9 +6,13 @@ export type Item = { id: string; name: string; emoji?: string; image?: string; c
 export type PayState = { phase: 'waiting' | 'success' | 'failed' | 'timeout'; orderId: string; amount: number; reason?: string; financed?: boolean };
 type Panel = '' | 'side' | 'cart' | 'login' | 'checkout';
 export async function call(path: string, method = 'GET', body?: unknown, token?: string | null) {
-  const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  let r: Response;
+  try { r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error('We could not reach Omora right now. Please check your internet and try again in a moment.'); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error([].concat(d.message || 'Something went wrong. Try again.').join(', '));
+  const m = [].concat(d.message || '').join(', ');
+  if (r.status === 401 && token) { try { window.dispatchEvent(new Event('omora:session-expired')); } catch {} throw new Error('Your session expired. Please sign in again.'); }
+  if (!r.ok) throw new Error(r.status >= 500 && (!m || /internal server error/i.test(m)) ? 'Omora is having a short break. Please try again in a few minutes.' : (m || 'Something went wrong. Try again.'));
   return d;
 }
 const Ctx = createContext<any>(null);
@@ -29,6 +33,7 @@ export function Provider({ children }: { children: React.ReactNode }) {
   const add = (p: Omit<Item, 'qty'>) => { setItems(a => a.find(i => i.id === p.id) ? a.map(i => i.id === p.id ? { ...i, qty: Math.min(i.qty + 1, 20) } : i) : [...a, { ...p, qty: 1 }]); toast('Added to cart ✔'); };
   const qty = (id: string, d: number) => setItems(a => a.map(i => i.id === id ? { ...i, qty: i.qty + d } : i).filter(i => i.qty > 0));
   const login = (tk: string, phone: string) => { localStorage.setItem('omora-token', tk); localStorage.setItem('omora-phone', phone); setToken(tk); setPanel(''); toast('Welcome to Omora!'); };
+  useEffect(() => { const h = () => { try { localStorage.removeItem('omora-token'); } catch {} setToken(null); setPanel('login'); toast('Your session expired. Please sign in again.'); }; window.addEventListener('omora:session-expired', h); return () => window.removeEventListener('omora:session-expired', h); }, []); // eslint-disable-line
   const logout = () => { localStorage.removeItem('omora-token'); setToken(null); toast('Signed out'); };
   const [pay, setPay] = useState<PayState | null>(null);
   const askPhone = (): string | null => {
